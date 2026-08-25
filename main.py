@@ -1,6 +1,7 @@
 import vk_api
 from vk_api.longpoll import VkLongPoll, Event
 from vk_api.utils import get_random_id
+from token_manager import TokenManager
 import json
 import logging
 
@@ -300,8 +301,19 @@ class SecurityBot:
 
 
 if __name__ == "__main__":
-    # Замените TOKEN на ваш реальный токен группы
-    TOKEN = "YOUR_VK_GROUP_TOKEN_HERE"
+    # Загружаем токен из отдельного файла
+    token_manager = TokenManager('.env.json')
     
-    bot = SecurityBot(TOKEN)
-    bot.start()
+    # Создаем шаблон файла если его нет
+    token_manager.create_template()
+    
+    # Загружаем токен
+    try:
+        TOKEN = token_manager.load_token()
+        print(f"✅ Токен успешно загружен")
+        
+        bot = SecurityBot(TOKEN)
+        bot.start()
+    except Exception as e:
+        print(f"❌ Ошибка при запуске бота: {e}")
+        logger.error(f"Failed to start bot: {e}")
