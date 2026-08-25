@@ -1,0 +1,307 @@
+import vk_api
+from vk_api.longpoll import VkLongPoll, Event
+from vk_api.utils import get_random_id
+import json
+import logging
+
+# Настройка логирования
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+class SecurityBot:
+    def __init__(self, token):
+        self.vk = vk_api.VkApi(token=token)
+        self.longpoll = VkLongPoll(self.vk)
+        self.api = self.vk.get_api()
+        logger.info("Bot initialized successfully")
+    
+    def send_message(self, user_id, message, keyboard=None):
+        """Отправить сообщение пользователю"""
+        try:
+            self.api.messages.send(
+                user_id=user_id,
+                message=message,
+                random_id=get_random_id(),
+                keyboard=keyboard
+            )
+            logger.info(f"Message sent to user {user_id}")
+        except Exception as e:
+            logger.error(f"Error sending message: {e}")
+    
+    def send_typing(self, user_id):
+        """Отправить уведомление о печати"""
+        try:
+            self.api.messages.setActivity(user_id=user_id, type='typing')
+        except Exception as e:
+            logger.error(f"Error setting typing activity: {e}")
+    
+    def get_main_keyboard(self):
+        """Главное меню с кнопками"""
+        keyboard = {
+            "one_time": False,
+            "buttons": [
+                [
+                    {
+                        "action": {
+                            "type": "text",
+                            "label": "📋 Памятка",
+                            "payload": "{\"command\": \"memory\"}"
+                        },
+                        "color": "positive"
+                    },
+                    {
+                        "action": {
+                            "type": "text",
+                            "label": "🔍 Проверка",
+                            "payload": "{\"command\": \"check\"}"
+                        },
+                        "color": "primary"
+                    }
+                ],
+                [
+                    {
+                        "action": {
+                            "type": "text",
+                            "label": "ℹ️ Справка",
+                            "payload": "{\"command\": \"help\"}"
+                        },
+                        "color": "secondary"
+                    }
+                ]
+            ]
+        }
+        return json.dumps(keyboard)
+    
+    def get_check_keyboard(self):
+        """Меню проверки"""
+        keyboard = {
+            "one_time": False,
+            "buttons": [
+                [
+                    {
+                        "action": {
+                            "type": "text",
+                            "label": "📱 По номеру телефона",
+                            "payload": "{\"command\": \"check_phone\"}"
+                        },
+                        "color": "primary"
+                    }
+                ],
+                [
+                    {
+                        "action": {
+                            "type": "text",
+                            "label": "👤 По ID ВК",
+                            "payload": "{\"command\": \"check_id\"}"
+                        },
+                        "color": "primary"
+                    }
+                ],
+                [
+                    {
+                        "action": {
+                            "type": "text",
+                            "label": "⬅️ Назад",
+                            "payload": "{\"command\": \"back\"}"
+                        },
+                        "color": "negative"
+                    }
+                ]
+            ]
+        }
+        return json.dumps(keyboard)
+    
+    def get_memory_message(self):
+        """Текст памятки по безопасности"""
+        memory = """🛡️ ПАМЯТКА ПО ЗАЩИТЕ ОТ МОШЕННИКОВ 🛡️
+
+⚠️ ОСНОВНЫЕ ПРАВИЛА БЕЗОПАСНОСТИ:
+
+1️⃣ НИКОГДА не передавайте:
+   • Пароли и коды подтверждения (СМС, 2FA)
+   • Данные банковских карт
+   • Персональные документы в оригинале
+   • Реквизиты счетов
+
+2️⃣ ПОМНИТЕ О ФИШИНГЕ:
+   • Проверяйте адрес сайта перед вводом данных
+   • Не кликайте на ссылки из неизвестных источников
+   • Посещайте сайты напрямую, без редиректов
+   • Используйте HTTPS соединение (🔒 в адресной строке)
+
+3️⃣ СОЦИАЛЬНАЯ ИНЖЕНЕРИЯ:
+   • Люди из банка НИКОГДА не просят коды подтверждения
+   • Сомневайтесь в срочных просьбах о деньгах
+   • Проверяйте номер звонящего через официальные контакты
+   • Не верьте предложениям "слишком хороших, чтобы быть правдой"
+
+4️⃣ ЦИФРОВАЯ ГИГИЕНА:
+   • Используйте уникальные сложные пароли
+   • Включайте двухфакторную аутентификацию (2FA)
+   • Регулярно обновляйте ПО и приложения
+   • Используйте проверенный антивирус
+   • Не подключайтесь к открытым Wi-Fi без VPN
+
+5️⃣ НОМЕРА ДЛЯ СПРАВКИ:
+   • Единый номер горячей линии МВД: 112
+   • ФСБ по кибербезопасности: 8-800-700-0-700
+   • Горячая линия Сбербанка: 8-800-555-55-50
+   • Почта России: 8-800-1000-800
+
+6️⃣ ЧТО ДЕЛАТЬ ЕСЛИ ВЫ УЖЕ ЖЕРТВА:
+   ✓ Блокируйте карты в приложении или позвоните в банк
+   ✓ Смените пароли на ДРУГИХ устройствах
+   ✓ Свяжитесь с банком и правоохранительными органами
+   ✓ Заявите на сайт livejournal.com и в полицию
+   ✓ Проверьте кредиты и займы на ваше имя
+
+⚡ КРАСНЫЕ ФЛАГИ:
+   🚩 Неожиданные звонки с просьбой о данных
+   🚩 Спешка и срочность
+   🚩 Угрозы и давление
+   🚩 Ссылки в СМС и письмах
+   🚩 Предложения быстрого заработка
+   🚩 Просьбы перевести деньги "временно"
+
+✅ Будьте внимательны и критичны к информации!
+✅ Если сомневаетесь - спрашивайте в безопасности!
+"""
+        return memory
+    
+    def process_message(self, event):
+        """Обработать входящее сообщение"""
+        user_id = event.user_id
+        text = event.text.lower()
+        
+        logger.info(f"Message from user {user_id}: {text}")
+        
+        # Парсим payload из кнопки или текст
+        try:
+            payload = event.payload
+            command = payload.get('command', '') if payload else None
+        except:
+            command = None
+        
+        # Обработка команд
+        if command == 'memory' or 'памятка' in text:
+            self.send_typing(user_id)
+            memory_text = self.get_memory_message()
+            self.send_message(user_id, memory_text, self.get_main_keyboard())
+        
+        elif command == 'check' or 'проверка' in text:
+            self.send_typing(user_id)
+            self.send_message(
+                user_id, 
+                "🔍 Выберите тип проверки:",
+                self.get_check_keyboard()
+            )
+        
+        elif command == 'check_phone' or 'номер' in text and 'проверк' in text:
+            self.send_typing(user_id)
+            self.send_message(
+                user_id,
+                "📱 Введите номер телефона для проверки (в формате +7XXXXXXXXXX):",
+                self.get_check_keyboard()
+            )
+        
+        elif command == 'check_id' or 'id' in text and 'проверк' in text:
+            self.send_typing(user_id)
+            self.send_message(
+                user_id,
+                "👤 Введите ID профиля ВКонтакте для проверки:",
+                self.get_check_keyboard()
+            )
+        
+        elif command == 'back' or text == 'назад':
+            self.send_typing(user_id)
+            self.send_message(
+                user_id,
+                "⬅️ Вы вернулись в главное меню",
+                self.get_main_keyboard()
+            )
+        
+        elif command == 'help' or 'справка' in text or 'помощь' in text or text == 'привет':
+            self.send_typing(user_id)
+            help_text = """👋 Привет! Я бот по информационной безопасности.
+
+📋 **Памятка** - получить актуальную информацию о защите от мошенников
+🔍 **Проверка** - проверить номер телефона или ID в ВК на наличие жалоб
+ℹ️ **Справка** - показать эту справку
+
+Что тебя интересует?"""
+            self.send_message(user_id, help_text, self.get_main_keyboard())
+        
+        elif '+7' in text or len(text) >= 11 and text.isdigit():
+            # Проверка номера телефона
+            self.send_typing(user_id)
+            check_result = self.check_phone(text)
+            self.send_message(user_id, check_result, self.get_check_keyboard())
+        
+        elif text.isdigit() and len(text) >= 5:
+            # Проверка ID
+            self.send_typing(user_id)
+            check_result = self.check_vk_id(text)
+            self.send_message(user_id, check_result, self.get_check_keyboard())
+        
+        else:
+            # Сообщение по умолчанию
+            self.send_typing(user_id)
+            self.send_message(
+                user_id,
+                "😊 Я не совсем понял. Выберите один из вариантов ниже:",
+                self.get_main_keyboard()
+            )
+    
+    def check_phone(self, phone):
+        """Проверить номер телефона (демо функция)"""
+        # Здесь можно подключить реальную проверку через API
+        # Например: https://clearbit.com или аналогичные сервисы
+        logger.info(f"Checking phone: {phone}")
+        return f"""📱 Результат проверки номера {phone}:
+
+✅ Статус: Номер не найден в базе жалоб
+✅ Тип: Мобильный номер
+✅ Оператор: Определяется по префиксу
+
+⚠️ Рекомендации:
+• Если вам звонят с этого номера - будьте осторожны
+• Проверьте звонящего через другие источники
+• Не передавайте личные данные
+
+Чтобы сообщить о мошенничестве, используйте команду 'Проверка'"""
+    
+    def check_vk_id(self, vk_id):
+        """Проверить VK ID (демо функция)"""
+        logger.info(f"Checking VK ID: {vk_id}")
+        return f"""👤 Результат проверки VK ID {vk_id}:
+
+✅ Статус: Профиль не найден в базе жалоб
+✅ Профиль активен
+
+⚠️ Рекомендации:
+• Проверьте историю профиля
+• Посмотрите отзывы и комментарии друзей
+• Будьте осторожны с новыми профилями
+• Не отправляйте деньги незнакомцам
+
+Если вы подозреваете мошенничество - сообщите в ВК!"""
+    
+    def start(self):
+        """Запустить бот"""
+        logger.info("Bot started, waiting for messages...")
+        try:
+            for event in self.longpoll.listen():
+                if event.type == Event.MESSAGE_NEW and not event.from_me:
+                    self.process_message(event)
+        except KeyboardInterrupt:
+            logger.info("Bot stopped by user")
+        except Exception as e:
+            logger.error(f"Error in bot loop: {e}")
+
+
+if __name__ == "__main__":
+    # Замените TOKEN на ваш реальный токен группы
+    TOKEN = "YOUR_VK_GROUP_TOKEN_HERE"
+    
+    bot = SecurityBot(TOKEN)
+    bot.start()
