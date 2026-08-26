@@ -4,6 +4,8 @@ from vk_api.utils import get_random_id
 from token_manager import TokenManager
 import json
 import logging
+import requests
+from typing import Dict, Optional
 
 # Настройка логирования
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -14,6 +16,7 @@ class SecurityBot:
         self.vk = vk_api.VkApi(token=token)
         self.longpoll = VkLongPoll(self.vk)
         self.api = self.vk.get_api()
+        self.trustorg_api = "https://trustorg.com/api/v1/check"
         logger.info("Bot initialized successfully")
     
     def send_message(self, user_id, message, keyboard=None):
@@ -169,6 +172,108 @@ class SecurityBot:
 """
         return memory
     
+    def check_phone_trustorg(self, phone: str) -> Dict:
+        """
+        Проверить номер телефона через TrustOrg API
+        
+        Args:
+            phone: Номер телефона (без +, например: 79001234567)
+        
+        Returns:
+            Словарь с результатами проверки
+        """
+        try:
+            # Очищаем номер от лишних символов
+            cleaned_phone = phone.replace('+', '').replace('-', '').replace(' ', '')
+            
+            logger.info(f"Checking phone via TrustOrg: {cleaned_phone}")
+            
+            # Запрос к TrustOrg API
+            response = requests.get(
+                self.trustorg_api,
+                params={"phone": cleaned_phone},
+                timeout=5
+            )
+            response.raise_for_status()
+            data = response.json()
+            
+            logger.info(f"TrustOrg response: {data}")
+            return data
+            
+        except requests.exceptions.Timeout:
+            logger.error("TrustOrg API timeout")
+            return {"error": "timeout", "message": "Сервис проверки недоступен (timeout)"}
+        except requests.exceptions.RequestException as e:
+            logger.error(f"TrustOrg API error: {e}")
+            return {"error": "request_error", "message": "Ошибка при подключении к сервису проверки"}
+        except Exception as e:
+            logger.error(f"Unexpected error in check_phone_trustorg: {e}")
+            return {"error": "unknown", "message": "Неизвестная ошибка при проверке"}
+    
+    def format_phone_check_result(self, phone: str, data: Dict) -> str:
+        """
+        Форматировать результат проверки номера
+        
+        Args:
+            phone: Номер телефона
+            data: Данные от API
+        
+        Returns:
+            Отформатированное сообщение
+        """
+        # Обработка ошибок
+        if "error" in data:
+            if data["error"] == "timeout":
+                return f"""⏱️ Проверка номера {phone}:
+
+❌ Сервис проверки недоступен (timeout)
+
+Попробуйте позже или проверьте номер на сайте trustorg.com"""
+            else:
+                return f"""⚠️ Проверка номера {phone}:
+
+❌ Ошибка подключения к сервису проверки
+
+Попробуйте позже или проверьте номер на сайте trustorg.com"""
+        
+        # Успешная проверка
+        verdict = data.get("verdict", "unknown")
+        reviews_count = data.get("reviews_count", 0)
+        trust_score = data.get("trust_score", 0)
+        
+        # Формируем ответ в зависимости от вердикта
+        if verdict == "fraud":
+            emoji = "🚨"
+            status = "ПОДТВЕРЖДЕННОЕ МОШЕННИЧЕСТВО"
+            recommendation = "⛔ НЕ ОБЩАЙТЕСЬ С ЭТИМ НОМЕРОМ!\n• Немедленно заблокируйте номер\n• Сообщите в полицию\n• Пред��предите друзей и родных"
+        elif verdict == "spam":
+            emoji = "⚠️"
+            status = "СПАМ/ПОДОЗРИТЕЛЬНЫЙ"
+            recommendation = "⚠️ Будьте осторожны!\n• Блокируйте номер\n• Не вводите данные\n• Не отправляйте деньги"
+        elif verdict == "scam":
+            emoji = "🚨"
+            status = "МОШЕННИЧЕСКИЙ НОМЕР"
+            recommendation = "⛔ ОПАСНЫЙ НОМЕР!\n• Немедленно заблокируйте\n• Сообщите в полицию\n• Предупредите окружающих"
+        else:
+            emoji = "✅"
+            status = "БЕЗОПАСНЫЙ НОМЕР"
+            recommendation = "✅ Номер не найден в базе мошенничества\n• Но будьте внимательны\n• Проверяйте информацию звонящего"
+        
+        result = f"""{emoji} Результат проверки номера {phone}:
+
+📊 СТАТУС: {status}
+👥 Жалоб: {reviews_count}
+⭐ Trust Score: {trust_score}/1.0
+
+{recommendation}
+
+📞 Если это реальное мошенничество - сообщите:
+• На сайт trustorg.com
+• В МВД: 112
+• Яндекс.Справке или 2GIS"""
+        
+        return result
+    
     def process_message(self, event):
         """Обработать входящее сообщение"""
         user_id = event.user_id
@@ -178,8 +283,6 @@ class SecurityBot:
         logger.info(f"=== NEW MESSAGE ===")
         logger.info(f"User ID: {user_id}")
         logger.info(f"Text: {text}")
-        logger.info(f"Event type: {event.type}")
-        logger.info(f"Has payload attr: {hasattr(event, 'payload')}")
         
         # Парсим payload из кнопки
         if hasattr(event, 'payload') and event.payload:
@@ -219,7 +322,7 @@ class SecurityBot:
             self.send_typing(user_id)
             self.send_message(
                 user_id,
-                "📱 Введите номер телефона для проверки (в формате +7XXXXXXXXXX):",
+                "📱 Введите номер телефона для проверки (в формате +7XXXXXXXXXX или 79XXXXXXXXXX):",
                 self.get_check_keyboard()
             )
         
@@ -282,11 +385,20 @@ class SecurityBot:
             self.send_message(user_id, help_text, self.get_main_keyboard())
         
         # ===== ОБРАБОТКА НОМЕРОВ ТЕЛЕФОНОВ (Priority 3) =====
-        elif '+7' in text or (len(text) >= 11 and text.isdigit()):
+        elif '+7' in text or text.startswith('8') or (len(text) >= 10 and text.isdigit()):
             logger.info("Executing: phone check")
             self.send_typing(user_id)
-            check_result = self.check_phone(text)
-            self.send_message(user_id, check_result, self.get_check_keyboard())
+            
+            # Нормализуем номер
+            phone_to_check = text.replace('+', '').replace(' ', '').replace('-', '')
+            if phone_to_check.startswith('8') and len(phone_to_check) == 11:
+                phone_to_check = '7' + phone_to_check[1:]
+            
+            # Проверяем через TrustOrg API
+            check_result = self.check_phone_trustorg(phone_to_check)
+            formatted_result = self.format_phone_check_result(text, check_result)
+            
+            self.send_message(user_id, formatted_result, self.get_check_keyboard())
         
         # ===== ОБРАБОТКА VK ID (Priority 4) =====
         elif text.isdigit() and 5 <= len(text) <= 9:
@@ -301,25 +413,9 @@ class SecurityBot:
             self.send_typing(user_id)
             self.send_message(
                 user_id,
-                "��� Я не совсем понял. Выберите один из вариантов ниже:",
+                "😊 Я не совсем понял. Выберите один из вариантов ниже:",
                 self.get_main_keyboard()
             )
-    
-    def check_phone(self, phone):
-        """Проверить номер телефона (демо функция)"""
-        logger.info(f"Checking phone: {phone}")
-        return f"""📱 Результат проверки номера {phone}:
-
-✅ Статус: Номер не найден в базе жалоб
-✅ Тип: Мобильный номер
-✅ Оператор: Определяется по префиксу
-
-⚠️ Рекомендации:
-• Если вам звонят с этого номера - будьте осторожны
-• Проверьте звонящего через другие источники
-• Не передавайте личные данные
-
-Чтобы сообщить о мошенничестве, используйте команду 'Проверка'"""
     
     def check_vk_id(self, vk_id):
         """Проверить VK ID (демо функция)"""
