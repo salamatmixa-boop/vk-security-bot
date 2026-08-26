@@ -176,20 +176,20 @@ class SecurityBot:
         
         logger.info(f"Message from user {user_id}: {text}")
         
-        # Парсим payload из кнопки или текст
+        # Парсим payload из кнопки
         try:
             payload = event.payload
             command = payload.get('command', '') if payload else None
         except:
             command = None
         
-        # Обработка команд
-        if command == 'memory' or 'памятка' in text:
+        # ===== ОБРАБОТКА КОМАНД ИЗ КНОПОК (Priority 1) =====
+        if command == 'memory':
             self.send_typing(user_id)
             memory_text = self.get_memory_message()
             self.send_message(user_id, memory_text, self.get_main_keyboard())
         
-        elif command == 'check' or 'проверка' in text:
+        elif command == 'check':
             self.send_typing(user_id)
             self.send_message(
                 user_id, 
@@ -197,7 +197,7 @@ class SecurityBot:
                 self.get_check_keyboard()
             )
         
-        elif command == 'check_phone' or 'номер' in text and 'проверк' in text:
+        elif command == 'check_phone':
             self.send_typing(user_id)
             self.send_message(
                 user_id,
@@ -205,7 +205,7 @@ class SecurityBot:
                 self.get_check_keyboard()
             )
         
-        elif command == 'check_id' or 'id' in text and 'проверк' in text:
+        elif command == 'check_id':
             self.send_typing(user_id)
             self.send_message(
                 user_id,
@@ -213,7 +213,7 @@ class SecurityBot:
                 self.get_check_keyboard()
             )
         
-        elif command == 'back' or text == 'назад':
+        elif command == 'back':
             self.send_typing(user_id)
             self.send_message(
                 user_id,
@@ -221,7 +221,7 @@ class SecurityBot:
                 self.get_main_keyboard()
             )
         
-        elif command == 'help' or 'справка' in text or 'помощь' in text or text == 'привет':
+        elif command == 'help':
             self.send_typing(user_id)
             help_text = """👋 Привет! Я бот по информационной безопасности.
 
@@ -232,20 +232,45 @@ class SecurityBot:
 Что тебя интересует?"""
             self.send_message(user_id, help_text, self.get_main_keyboard())
         
-        elif '+7' in text or len(text) >= 11 and text.isdigit():
-            # Проверка номера телефона
+        # ===== ОБРАБОТКА ТЕКСТОВЫХ КОМАНД (Priority 2) =====
+        elif 'памятка' in text:
+            self.send_typing(user_id)
+            memory_text = self.get_memory_message()
+            self.send_message(user_id, memory_text, self.get_main_keyboard())
+        
+        elif 'проверка' in text:
+            self.send_typing(user_id)
+            self.send_message(
+                user_id, 
+                "🔍 Выберите тип проверки:",
+                self.get_check_keyboard()
+            )
+        
+        elif 'справка' in text or 'помощь' in text or text == 'привет':
+            self.send_typing(user_id)
+            help_text = """👋 Привет! Я бот по информационной безопасности.
+
+📋 **Памятка** - получить актуальную информацию о защит�� от мошенников
+🔍 **Проверка** - проверить номер телефона или ID в ВК на наличие жалоб
+ℹ️ **Справка** - показать эту справку
+
+Что тебя интересует?"""
+            self.send_message(user_id, help_text, self.get_main_keyboard())
+        
+        # ===== ОБРАБОТКА НОМЕРОВ ТЕЛЕФОНОВ (Priority 3) =====
+        elif '+7' in text or (len(text) >= 11 and text.isdigit()):
             self.send_typing(user_id)
             check_result = self.check_phone(text)
             self.send_message(user_id, check_result, self.get_check_keyboard())
         
-        elif text.isdigit() and len(text) >= 5:
-            # Проверка ID
+        # ===== ОБРАБОТКА VK ID (Priority 4) =====
+        elif text.isdigit() and 5 <= len(text) <= 9:
             self.send_typing(user_id)
             check_result = self.check_vk_id(text)
             self.send_message(user_id, check_result, self.get_check_keyboard())
         
+        # ===== СООБЩЕНИЕ ПО УМОЛЧАНИЮ (Priority 5) =====
         else:
-            # Сообщение по умолчанию
             self.send_typing(user_id)
             self.send_message(
                 user_id,
@@ -255,8 +280,6 @@ class SecurityBot:
     
     def check_phone(self, phone):
         """Проверить номер телефона (демо функция)"""
-        # Здесь можно подключить реальную проверку через API
-        # Например: https://clearbit.com или аналогичные сервисы
         logger.info(f"Checking phone: {phone}")
         return f"""📱 Результат проверки номера {phone}:
 
@@ -292,7 +315,8 @@ class SecurityBot:
         logger.info("Bot started, waiting for messages...")
         try:
             for event in self.longpoll.listen():
-                if event.type == Event.MESSAGE_NEW and not event.from_me:
+                # event.type == 4 = входящее сообщение
+                if event.type == 4 and not event.from_me:
                     self.process_message(event)
         except KeyboardInterrupt:
             logger.info("Bot stopped by user")
